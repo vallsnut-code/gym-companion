@@ -1,0 +1,542 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Gym Companion">
+<meta name="theme-color" content="#142820">
+<title>GYM COMPANION</title>
+<style>
+:root{
+ --bg:#101c17;
+ --card:#1c3027;
+ --green:#77d6a5;
+ --muted:#a2b9ae;
+ --white:#f4faf6;
+}
+*{box-sizing:border-box}
+body{
+ margin:0;
+ background:var(--bg);
+ color:var(--white);
+ font-family:-apple-system,BlinkMacSystemFont,Arial,sans-serif;
+ padding:env(safe-area-inset-top) 16px 110px;
+}
+main{max-width:620px;margin:auto}
+header{padding:26px 0 15px}
+h1{font-size:29px;margin:6px 0}
+h2{font-size:23px;margin:10px 0}
+h3{margin:8px 0}
+p{line-height:1.55}
+small,.muted{color:var(--muted)}
+.card{
+ background:var(--card);
+ border-radius:18px;
+ padding:18px;
+ margin:14px 0;
+}
+button,input,textarea,select{font:inherit}
+button{
+ border:0;
+ border-radius:12px;
+ padding:14px;
+ font-weight:600;
+ cursor:pointer;
+ color:var(--white);
+ background:#304b3d;
+}
+.primary{background:var(--green);color:#10261b}
+.full{width:100%;margin-top:10px}
+.row{display:flex;gap:10px;align-items:center}
+.row>*{flex:1}
+.selected{background:var(--green);color:#10261b}
+input,textarea,select{
+ background:#102019;
+ border:1px solid #456353;
+ color:white;
+ border-radius:10px;
+ padding:12px;
+ width:100%;
+ font-size:16px;
+}
+input[type=range]{padding:0;accent-color:var(--green)}
+label{display:block;color:var(--muted);margin:12px 0 6px}
+.timer{
+ font-size:40px;
+ font-weight:750;
+ font-variant-numeric:tabular-nums;
+}
+.progress{
+ height:8px;
+ border-radius:10px;
+ background:#385144;
+ overflow:hidden;
+ margin:15px 0;
+}
+.progress div{height:100%;background:var(--green)}
+.tag{
+ color:var(--green);
+ font-size:11px;
+ font-weight:700;
+ letter-spacing:1.3px;
+ text-transform:uppercase;
+}
+.series{display:flex;gap:8px;margin:15px 0}
+.series button{flex:1}
+.series .done{background:var(--green);color:#10261b}
+nav{
+ position:fixed;
+ bottom:0;
+ left:0;
+ right:0;
+ display:flex;
+ background:#192c23;
+ padding:12px 8px calc(12px + env(safe-area-inset-bottom));
+ border-top:1px solid #385144;
+ z-index:10;
+}
+nav button{
+ flex:1;
+ background:transparent;
+ font-size:12px;
+ padding:10px 3px;
+}
+nav button.active{color:var(--green)}
+nav span{display:block;font-size:23px;margin-bottom:5px}
+.exercise-img{
+ width:100%;
+ max-height:220px;
+ object-fit:contain;
+ border-radius:12px;
+ background:#142820;
+}
+.history-item{border-bottom:1px solid #456353;padding:14px 0}
+.danger{color:#ffb5a7}
+a{color:var(--green)}
+.big{font-size:25px;font-weight:700}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<main id="app"></main>
+
+<nav>
+<button onclick="go('home')" id="nav-home"><span>⌂</span>Inicio</button>
+<button onclick="go('workout')" id="nav-workout"><span>🏋</span>Entrenar</button>
+<button onclick="go('history')" id="nav-history"><span>▤</span>Historial</button>
+<button onclick="go('progress')" id="nav-progress"><span>↗</span>Evolución</button>
+</nav>
+
+<script>
+const $=id=>document.getElementById(id);
+function read(key,fallback){
+ try{
+ return JSON.parse(localStorage.getItem('gym_'+key))??fallback;
+ }catch(e){return fallback}
+}
+function save(key,value){
+ try{
+ localStorage.setItem('gym_'+key,JSON.stringify(value));
+ }catch(e){
+ alert('No se han podido guardar los datos. Revisa el almacenamiento del navegador.');
+ }
+}
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({
+ '&':'&amp;','<':'&lt;','>':'&gt;',
+ '"':'&quot;',"'":'&#39;'
+}[c]));
+
+const ex=(id,name,sets,reps,place,how,rest,weighted=false)=>({
+ id,name,sets,reps,place,how,rest,weighted
+});
+
+const warm=[
+ex('warm','Cinta inclinada',1,'6 minutos',
+'Zona de cardio',
+'2 min al 2%, 2 min al 4% y 2 min al 6%. Camina a ritmo cómodo. Reduce la inclinación si molesta la rodilla. Alternativa: bicicleta suave.',
+0)
+];
+
+const rehabA=[
+ex('a1','Movilidad torácica con banco y pica',2,'6 repeticiones',
+'Banco y pica','Realiza el ejercicio enseñado por el rehabilitador, sin forzar.',20),
+ex('a2','Rotación externa y flexión sobre pared',2,'5 repeticiones',
+'Pared','Movilidad activa del hombro. Respeta la técnica prescrita.',20),
+ex('a3','Rotación externa R3 estable',2,'6 repeticiones',
+'Polea o banda','Resistencia ligera. Posición exacta del rehabilitador.',20),
+ex('a4','Protracción escapular DCS',2,'8 repeticiones',
+'Colchoneta','Tumbado boca arriba, siguiendo la técnica prescrita.',20)
+];
+
+const rehabB=[
+ex('b1','Rotación en posición del caballero',2,'5 por lado',
+'Zona de movilidad','Inclinación y rotación del raquis según la pauta.',20),
+ex('b2','Apley Scratch bilateral DCP',2,'5 repeticiones',
+'Colchoneta','Ejecuta la movilidad tal como te enseñó el rehabilitador.',20),
+ex('b3','Rotación interna R3 estable',2,'6 repeticiones',
+'Polea o banda','Resistencia ligera. Respeta la posición prescrita.',20),
+ex('b4','Retracción escapular dinámica',2,'8 repeticiones',
+'Zona de movilidad','Realiza la variante prescrita sin compensaciones.',20)
+];
+
+const machines=[
+ex('press','Prensa unilateral',2,'10 por pierna',
+'Prensa de piernas',
+'Espalda apoyada. Baja en 3 segundos. Completa ambas piernas en cada serie. Rango cómodo.',60,true),
+ex('curl','Curl femoral sentado',3,'10 repeticiones',
+'Máquina de curl femoral',
+'Flexiona las rodillas y retorna lentamente. Mantén la pelvis estable.',60,true),
+ex('extension','Extensión de cuádriceps',2,'12 repeticiones',
+'Máquina de extensión',
+'Extiende las piernas y baja en 3 segundos. Evita rangos dolorosos.',60,true),
+ex('abductors','Abductores',2,'15 repeticiones',
+'Máquina de abductores',
+'Abre las piernas y mantén un segundo antes de regresar.',45,true),
+ex('soleus','Gemelos sentado',3,'12 repeticiones',
+'Máquina de gemelos sentado',
+'Eleva los talones y baja lentamente. Rodillas flexionadas.',45,true),
+ex('calves','Gemelos en prensa',2,'15 repeticiones',
+'Prensa adecuada para gemelos',
+'Rodillas casi extendidas, sin bloquear. Usa únicamente una máquina adecuada.',45,true)
+];
+
+const stability=[
+ex('tibial','Tibialis Raises',2,'15 repeticiones',
+'Pared','Espalda apoyada. Eleva las puntas de los pies manteniendo los talones en el suelo.',20),
+ex('balance','Equilibrio monopodal',2,'30 segundos por pierna',
+'Zona de movilidad','Mantén el equilibrio cerca de un punto de apoyo.',0)
+];
+
+const timeline=[
+'0–6 min','6–16 min','6–16 min','6–16 min','6–16 min',
+'16–23 min','23–28 min','28–33 min',
+'33–37 min','37–42 min','42–46 min',
+'46–50 min','46–50 min'
+];
+
+let history=read('history',[]);
+let weights=read('weights',{});
+let week=read('week','A');
+let session=read('session',null);
+let page='home';
+let selected=0;
+let restEnd=0;
+
+function routine(w=week){
+ return [...warm,...(w==='A'?rehabA:rehabB),...machines,...stability];
+}
+
+function go(p){
+ page=p;
+ render();
+ window.scrollTo(0,0);
+}
+
+function setWeek(w){
+ if(session){alert('Finaliza primero la sesión actual.');return}
+ week=w;
+ save('week',week);
+ render();
+}
+
+function start(){
+ if(!session){
+ session={
+ date:new Date().toISOString(),
+ week,
+ start:Date.now(),
+ end:null,
+ sets:{},
+ weights:{},
+ skipped:[],
+ index:0,
+ pilates:false,
+ pain:{hombro:'',lumbar:'',rodilla:''},
+ notes:''
+ };
+ }
+ selected=session.index||0;
+ persist();
+ go('workout');
+}
+
+function persist(){save('session',session)}
+
+function formatTime(seconds){
+ seconds=Math.max(0,Math.floor(seconds));
+ return String(Math.floor(seconds/60)).padStart(2,'0')+
+ ':'+String(seconds%60).padStart(2,'0');
+}
+
+function header(title,sub){
+ return `<header><div class="tag">GYM COMPANION</div>
+ <h1>${title}</h1><small>${sub}</small></header>`;
+}
+
+function render(){
+ document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));
+ $('nav-'+page)?.classList.add('active');
+ if(page==='home')home();
+ if(page==='workout')workout();
+ if(page==='history')showHistory();
+ if(page==='progress')progress();
+ tick();
+}
+
+function home(){
+ $('app').innerHTML=header('Tu entrenamiento','CrossFit · Trail · Movilidad')+
+ `<div class="card">
+ <div class="tag">Plan de invierno</div>
+ <h2>50' Gym + 55' Pilates</h2>
+ <p class="muted">Una sesión semanal de fuerza complementaria y movilidad.</p>
+ <div class="row">
+ <button class="${week==='A'?'selected':''}" onclick="setWeek('A')">Semana A</button>
+ <button class="${week==='B'?'selected':''}" onclick="setWeek('B')">Semana B</button>
+ </div>
+ <button class="primary full" onclick="start()">${session?'Continuar entrenamiento':'Comenzar entrenamiento'}</button>
+ </div>
+ <div class="card">
+ <h3>Tu sesión de hoy</h3>
+ <p>01 · Calentamiento — 6 min</p>
+ <p>02 · Rehabilitación — 10 min</p>
+ <p>03 · Máquinas — 30 min</p>
+ <p>04 · Estabilidad — 4 min</p>
+ <p>05 · Pilates — 55 min</p>
+ </div>
+ <div class="card">
+ <div class="big">${history.length}</div>
+ <small>Sesiones registradas</small>
+ </div>
+ <div class="card">
+ <small>Entrena con control. Deja unas cuatro repeticiones en reserva. No fuerces el dolor y respeta las indicaciones del rehabilitador.</small>
+ </div>`;
+}
+
+function workout(){
+ if(!session){
+ $('app').innerHTML=header('Entrenar','Tu próxima sesión')+
+ '<div class="card"><button class="primary full" onclick="start()">Comenzar</button></div>';
+ return;
+ }
+ if(session.end){finishScreen();return}
+ const list=routine(session.week);
+ selected=Math.min(selected,list.length-1);
+ const e=list[selected];
+ const done=session.sets[e.id]||[];
+ const total=list.reduce((s,x)=>s+x.sets,0);
+ const completed=list.reduce((s,x)=>s+(session.sets[x.id]||[]).length,0);
+ $('app').innerHTML=header('Semana '+session.week,'Entrenamiento en curso')+
+ `<div class="card">
+ <div class="row">
+ <div><small>Tiempo total</small><div class="timer" id="clock">00:00</div></div>
+ <div><small>Descanso</small><div class="timer" id="rest">00:00</div></div>
+ </div>
+ <div class="progress"><div style="width:${completed/total*100}%"></div></div>
+ <small>${completed}/${total} series completadas</small>
+ <p id="warning" class="danger"></p>
+ </div>
+ <div class="card">
+ <div class="tag">Ejercicio ${selected+1} de ${list.length} · ${timeline[selected]}</div>
+ <h2>${esc(e.name)}</h2>
+ <p class="muted">📍 ${esc(e.place)}</p>
+ <div class="big">${e.sets} × ${esc(e.reps)}</div>
+ <p>${esc(e.how)}</p>
+ <a href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent(e.name+' ejercicio gimnasio')}" target="_blank" rel="noopener">Consultar imágenes orientativas</a>
+ ${e.weighted?`<label>Peso utilizado (kg)</label>
+ <input type="number" min="0" step="0.5" inputmode="decimal"
+ value="${esc(session.weights[e.id]??weights[e.id]??'')}"
+ placeholder="Introduce el peso"
+ onchange="setWeight('${e.id}',this.value)">`:''}
+ <div class="series">
+ ${Array.from({length:e.sets},(_,i)=>
+ `<button class="${done.includes(i)?'done':''}" onclick="mark('${e.id}',${i},${e.rest})">
+ ${done.includes(i)?'✓ ':''}Serie ${i+1}</button>`).join('')}
+ </div>
+ ${e.rest?`<button class="full" onclick="startRest(${e.rest})">Descanso ${e.rest} s</button>`:''}
+ <button class="full" onclick="skip()">Omitir ejercicio</button>
+ <div class="row" style="margin-top:15px">
+ <button onclick="previous()">Anterior</button>
+ <button class="primary" onclick="next()">${selected===list.length-1?'Finalizar':'Siguiente →'}</button>
+ </div>
+ </div>
+ <button class="full" onclick="finishGym()">Terminar gimnasio</button>`;
+}
+
+function setWeight(id,value){
+ if(value===''){delete session.weights[id];persist();return}
+ const n=Number(value);
+ if(!Number.isFinite(n)||n<0)return;
+ session.weights[id]=n;
+ persist();
+}
+
+function mark(id,i,rest){
+ const a=session.sets[id]||[];
+ const wasDone=a.includes(i);
+ session.sets[id]=wasDone?a.filter(x=>x!==i):[...a,i];
+ const e=routine(session.week).find(x=>x.id===id);
+ if(!wasDone){
+ session.skipped=session.skipped.filter(x=>x!==id);
+ if(e.weighted&&session.weights[id]===undefined&&weights[id]!==undefined){
+ session.weights[id]=weights[id];
+ }
+ if(session.sets[id].length<e.sets)startRest(rest);
+ }
+ persist();
+ workout();
+ tick();
+}
+
+function startRest(seconds){restEnd=Date.now()+seconds*1000;tick()}
+function previous(){
+ selected=Math.max(0,selected-1);
+ session.index=selected;
+ persist();workout();
+}
+function next(){
+ if(selected>=routine(session.week).length-1){finishGym();return}
+ selected++;
+ session.index=selected;
+ restEnd=0;
+ persist();workout();
+}
+function skip(){
+ const id=routine(session.week)[selected].id;
+ if(!session.skipped.includes(id))session.skipped.push(id);
+ persist();next();
+}
+
+function finishGym(){
+ session.end=Date.now();
+ restEnd=0;
+ persist();
+ finishScreen();
+}
+
+function finishScreen(){
+ $('app').innerHTML=header('Sesión de gimnasio finalizada','Ahora, Pilates')+
+ `<div class="card">
+ <div class="tag">Tiempo de gimnasio</div>
+ <div class="timer">${formatTime((session.end-session.start)/1000)}</div>
+ <h2>Pilates · 55 minutos</h2>
+ <p>Informa al instructor de las molestias del hombro, lumbar y rodilla.</p>
+ <button class="full ${session.pilates?'selected':''}" onclick="togglePilates()">${session.pilates?'✓ Pilates completado':'Marcar Pilates como completado'}</button>
+ </div>
+ <div class="card">
+ <h3>¿Cómo te encuentras?</h3>
+ <small>Molestias después de entrenar. 0 = ninguna, 10 = máxima.</small>
+ ${['hombro','lumbar','rodilla'].map(k=>
+ `<label>${k.toUpperCase()}</label>
+ <select onchange="session.pain['${k}']=this.value;persist()">
+ <option value="">Sin registrar</option>
+ ${Array.from({length:11},(_,i)=>`<option value="${i}" ${String(session.pain[k])===String(i)?'selected':''}>${i}</option>`).join('')}
+ </select>`).join('')}
+ <label>Notas</label>
+ <textarea rows="4" placeholder="Sensaciones, ajustes, molestias..." oninput="session.notes=this.value;persist()">${esc(session.notes)}</textarea>
+ <button class="primary full" onclick="saveWorkout()">Guardar entrenamiento</button>
+ </div>`;
+}
+
+function togglePilates(){
+ session.pilates=!session.pilates;
+ persist();finishScreen();
+}
+
+function saveWorkout(){
+ history.unshift(JSON.parse(JSON.stringify(session)));
+ for(const e of machines){
+ if((session.sets[e.id]||[]).length&&session.weights[e.id]!==undefined){
+ weights[e.id]=session.weights[e.id];
+ }
+ }
+ save('history',history);
+ save('weights',weights);
+ week=session.week==='A'?'B':'A';
+ save('week',week);
+ session=null;
+ persist();
+ go('history');
+}
+
+function showHistory(){
+ $('app').innerHTML=header('Historial','Tus entrenamientos guardados')+
+ (history.length?history.map((s,i)=>
+ `<div class="card">
+ <div class="tag">${new Date(s.date).toLocaleDateString('es-ES')}</div>
+ <h3>Semana ${s.week}</h3>
+ <p>${formatTime((s.end-s.start)/1000)} de gimnasio · Pilates ${s.pilates?'✓':'No registrado'}</p>
+ <small>${Object.values(s.sets).reduce((a,b)=>a+b.length,0)} series completadas</small>
+ <button class="full" onclick="details(${i})">Ver entrenamiento</button>
+ </div>`).join(''):'<div class="card">Todavía no tienes sesiones guardadas.</div>')+
+ `<button class="full" onclick="backup()">Exportar copia de seguridad</button>`;
+}
+
+function details(i){
+ const s=history[i];
+ $('app').innerHTML=header('Detalle de sesión',new Date(s.date).toLocaleDateString('es-ES'))+
+ `<div class="card">
+ <h3>Semana ${s.week}</h3>
+ ${routine(s.week).map(e=>
+ `<div class="history-item"><strong>${esc(e.name)}</strong>
+ <p>${(s.sets[e.id]||[]).length}/${e.sets} series
+ ${s.weights[e.id]!==undefined?' · '+esc(s.weights[e.id])+' kg':''}
+ ${s.skipped.includes(e.id)?' · Omitido':''}</p></div>`).join('')}
+ </div>
+ <div class="card">
+ <h3>Molestias</h3>
+ ${Object.entries(s.pain).map(([k,v])=>`<p>${esc(k)}: ${v===''?'Sin registrar':esc(v)+'/10'}</p>`).join('')}
+ <p>${esc(s.notes)}</p>
+ </div>
+ <button class="full" onclick="go('history')">Volver</button>`;
+}
+
+function progress(){
+ $('app').innerHTML=header('Evolución','Tus pesos y sensaciones')+
+ machines.map(e=>{
+ const data=history.slice().reverse().filter(s=>
+ s.weights[e.id]!==undefined&&(s.sets[e.id]||[]).length);
+ const max=Math.max(1,...data.map(s=>Number(s.weights[e.id])));
+ return `<div class="card">
+ <h3>${esc(e.name)}</h3>
+ <div class="big">${weights[e.id]!==undefined?esc(weights[e.id])+' kg':'Sin registro'}</div>
+ ${data.slice(-8).map(s=>
+ `<small>${new Date(s.date).toLocaleDateString('es-ES')} · ${esc(s.weights[e.id])} kg</small>
+ <div class="progress"><div style="width:${Number(s.weights[e.id])/max*100}%"></div></div>`).join('')}
+ </div>`;
+ }).join('')+
+ `<div class="card"><h3>Evolución de molestias</h3>
+ ${history.slice(0,8).map(s=>
+ `<div class="history-item"><small>${new Date(s.date).toLocaleDateString('es-ES')}</small>
+ <p>Hombro: ${esc(s.pain.hombro||'—')} · Lumbar: ${esc(s.pain.lumbar||'—')} · Rodilla: ${esc(s.pain.rodilla||'—')}</p></div>`).join('')}
+ </div>`;
+}
+
+function backup(){
+ const data=JSON.stringify({history,weights,week,session},null,2);
+ const blob=new Blob([data],{type:'application/json'});
+ const url=URL.createObjectURL(blob);
+ const a=document.createElement('a');
+ a.href=url;
+ a.download='gym-companion-backup.json';
+ a.click();
+ setTimeout(()=>URL.revokeObjectURL(url),2000);
+}
+
+function tick(){
+ if($('clock')&&session){
+ const t=(Date.now()-session.start)/1000;
+ $('clock').textContent=formatTime(t);
+ if($('warning'))$('warning').textContent=
+ t>=3000?'50 minutos alcanzados. Termina el gimnasio.':'';
+ }
+ if($('rest'))$('rest').textContent=
+ formatTime(Math.ceil((restEnd-Date.now())/1000));
+}
+setInterval(tick,250);
+render();
+</script>
+</body>
+</html>
